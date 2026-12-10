@@ -1,0 +1,18 @@
+{
+  "name": "ai-research-paper-assistant",
+  "version": "1.0.0",
+  "description": "AI-powered research paper assistant for searching, summarizing, comparing, and reporting",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\"",
+    "build": "npm run build --workspace=frontend",
+    "install:all": "npm install && npm install --workspace=frontend && npm install --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
