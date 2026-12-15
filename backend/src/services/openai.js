@@ -1,41 +1,55 @@
-import OpenAI from 'openai';
+
+import { GoogleGenAI } from '@google/genai';
 
 let client = null;
 
 function getClient() {
   if (!client) {
-    if (!process.env.OPENAI_API_KEY) {
-      throw new Error('OPENAI_API_KEY is not set in environment variables.');
+    if (!process.env.GEMINI_API_KEY) {
+      throw new Error('GEMINI_API_KEY is not set in environment variables.');
     }
-    client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+    client = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+    });
   }
+
   return client;
 }
 
-const DEFAULT_MODEL = 'gpt-4o-mini';
+const DEFAULT_MODEL = 'gemini-3.8-flash';
 
 /**
- * Core chat completion helper
+ * Core Gemini content generation helper
  */
 async function chat(systemPrompt, userContent, options = {}) {
-  const openai = getClient();
-  const response = await openai.chat.completions.create({
+  const gemini = getClient();
+
+  const response = await gemini.models.generateContent({
     model: options.model || DEFAULT_MODEL,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userContent },
-    ],
-    temperature: options.temperature ?? 0.4,
-    max_tokens: options.maxTokens || 1500,
+    contents: userContent,
+    config: {
+      systemInstruction: systemPrompt,
+      temperature: options.temperature ?? 0.4,
+      maxOutputTokens: options.maxTokens || 1500,
+    },
   });
-  return response.choices[0].message.content.trim();
+
+  const result = response.text;
+
+  if (!result) {
+    throw new Error('Gemini returned an empty response.');
+  }
+
+  return result.trim();
 }
 
 /**
  * Summarize a research paper
  */
 export async function summarizePaper(paper) {
-  const system = `You are an expert research analyst. Summarize academic papers clearly and concisely for researchers. 
+  const system = `You are an expert research analyst. Summarize academic papers clearly and concisely for researchers.
+
 Structure every summary with these sections:
 1. **Overview** – What problem does the paper solve?
 2. **Methodology** – How did they solve it? (methods, datasets, models)
@@ -62,7 +76,7 @@ Please provide a comprehensive yet accessible summary of this paper.`;
  * Compare methodologies across multiple papers
  */
 export async function comparePapers(papers) {
-  const system = `You are a senior research scientist. Compare multiple research papers across their methodologies, results, and contributions. 
+  const system = `You are a senior research scientist. Compare multiple research papers across their methodologies, results, and contributions.
 
 Structure your comparison as:
 1. **Overview Table** – A markdown table comparing: Title, Year, Approach, Dataset, Key Metric, Result
@@ -88,17 +102,25 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
     )
     .join('\n\n');
 
-  return chat(system, `Compare these ${papers.length} research papers:\n\n${paperSummaries}`, {
-    maxTokens: 2000,
-    temperature: 0.3,
-  });
+  return chat(
+    system,
+    `Compare these ${papers.length} research papers:\n\n${paperSummaries}`,
+    {
+      maxTokens: 2000,
+      temperature: 0.3,
+    }
+  );
 }
 
 /**
  * Generate a full research report
  */
 export async function generateReport(papers, options = {}) {
-  const { reportType = 'literature-review', topic = '', audience = 'researchers' } = options;
+  const {
+    reportType = 'literature-review',
+    topic = '',
+    audience = 'researchers',
+  } = options;
 
   const reportStyles = {
     'literature-review': 'a comprehensive literature review',
@@ -125,7 +147,7 @@ Format the report in well-structured Markdown with:
 
 Use IEEE-style inline citations like [1], [2], etc. matching the reference list.
 Target audience: ${audience}
-Write in clear, formal academic prose. Be thorough and insightful.`;
+Write in clear, formal academic prose.`;
 
   const paperData = papers
     .map(
@@ -139,7 +161,10 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
 
   const userContent = `${topic ? `Research Topic: ${topic}\n\n` : ''}Generate ${style} based on these ${papers.length} papers:\n\n${paperData}`;
 
-  return chat(system, userContent, { maxTokens: 3000, temperature: 0.35 });
+  return chat(system, userContent, {
+    maxTokens: 3000,
+    temperature: 0.35,
+  });
 }
 
 /**
@@ -147,11 +172,19 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
  */
 export async function extractKeywords(paper) {
   const system = `Extract 5–10 key research topics, methods, and concepts from this paper as a JSON array of strings. Only return valid JSON, nothing else.`;
+
   const content = `Title: ${paper.title}\nAbstract: ${paper.abstract || 'N/A'}`;
-  const result = await chat(system, content, { maxTokens: 200, temperature: 0.2 });
+
+  const result = await chat(system, content, {
+    maxTokens: 200,
+    temperature: 0.2,
+  });
+
   try {
     return JSON.parse(result);
   } catch {
-    return result.split(',').map((k) => k.trim().replace(/^["'\[]+|["'\]]+$/g, ''));
+    return result
+      .split(',')
+      .map((k) => k.trim().replace(/^["'\[]+|["'\]]+$/g, ''));
   }
 }
