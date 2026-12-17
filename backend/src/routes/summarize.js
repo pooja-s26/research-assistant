@@ -1,46 +1,24 @@
 import express from 'express';
-import { summarizePaper, extractKeywords } from '../services/openai.js';
-import { getPaperById } from '../services/semanticScholar.js';
+import { summarizePaper } from '../services/gemini.js';
 
 const router = express.Router();
 
-/**
- * POST /api/summarize
- * Body: { paper: {...} } or { paperId: "..." }
- * Returns an AI-generated summary of the paper
- */
-router.post('/', async (req, res, next) => {
+router.post('/', async (req, res) => {
   try {
-    let { paper, paperId } = req.body;
-
-    if (paperId && !paper) {
-      paper = await getPaperById(paperId);
-      if (!paper) {
-        return res.status(404).json({ error: 'Paper not found.' });
-      }
-    }
+    const { paper } = req.body;
 
     if (!paper || !paper.title) {
-      return res.status(400).json({ error: 'A paper object with at least a title is required.' });
+      return res.status(400).json({ error: 'A paper object with a title is required.' });
     }
-
     if (!paper.abstract) {
-      return res.status(400).json({ error: 'Cannot summarize a paper without an abstract.' });
+      return res.status(400).json({ error: 'This paper has no abstract — cannot generate a summary.' });
     }
 
-    const [summary, keywords] = await Promise.all([
-      summarizePaper(paper),
-      extractKeywords(paper),
-    ]);
-
-    res.json({
-      paperId: paper.id,
-      title: paper.title,
-      summary,
-      keywords,
-    });
+    const summary = await summarizePaper(paper);
+    res.json({ summary, title: paper.title });
   } catch (err) {
-    next(err);
+    console.error('[Summarize Error]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to generate summary.' });
   }
 });
 

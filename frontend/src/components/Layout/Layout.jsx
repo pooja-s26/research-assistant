@@ -1,27 +1,37 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import Navbar from './Navbar.jsx';
-import SelectionBar from './SelectionBar.jsx';
+import { BookOpen } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 
 export default function Layout() {
   return (
-    <div className="min-h-screen bg-base text-text flex flex-col">
-      <Navbar />
-      <SelectionBar />
-      <main className="flex-1 container mx-auto px-4 py-6 max-w-7xl">
+    <div style={{ minHeight: '100vh', background: '#1e1e2e', color: '#cdd6f4', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      {/* Navbar */}
+      <header style={{ background: '#181825', borderBottom: '1px solid #45475a', padding: '0 24px', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50 }}>
+        <NavLink to="/search" style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}>
+          <div style={{ background: '#cba6f7', borderRadius: '8px', padding: '6px', display: 'flex' }}>
+            <BookOpen size={18} color="#1e1e2e" />
+          </div>
+          <span style={{ fontWeight: 700, color: '#cdd6f4', fontSize: '15px' }}>
+            Research<span style={{ color: '#cba6f7' }}>AI</span>
+          </span>
+        </NavLink>
+        <NavLink to="/search" style={{ color: '#cba6f7', textDecoration: 'none', fontSize: '14px', fontWeight: 500 }}>
+          Search Papers
+        </NavLink>
+      </header>
+
+      {/* Main content */}
+      <main style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 16px' }}>
         <Outlet />
       </main>
-      <footer className="border-t border-surface1 py-4 text-center text-xs text-subtext0">
-        AI Research Paper Assistant &mdash; Powered by{' '}
-        <a
-          href="https://www.semanticscholar.org"
-          target="_blank"
-          rel="noreferrer"
-          className="text-mauve hover:underline"
-        >
+
+      {/* Footer */}
+      <footer style={{ borderTop: '1px solid #45475a', padding: '16px', textAlign: 'center', fontSize: '12px', color: '#a6adc8' }}>
+        AI Research Paper Assistant — Powered by{' '}
+        <a href="https://www.semanticscholar.org" target="_blank" rel="noreferrer" style={{ color: '#cba6f7' }}>
           Semantic Scholar
-        </a>{' '}
-        &amp; OpenAI
+        </a>
       </footer>
     </div>
   );

@@ -2,6 +2,7 @@ import axios from 'axios';
 
 const BASE_URL = 'https://api.semanticscholar.org/graph/v1';
 
+// Minimal fields — fewer fields = faster responses, less likely to hit limits
 const PAPER_FIELDS = [
   'paperId',
   'title',
@@ -11,7 +12,6 @@ const PAPER_FIELDS = [
   'citationCount',
   'referenceCount',
   'fieldsOfStudy',
-  'publicationTypes',
   'publicationDate',
   'journal',
   'externalIds',
@@ -22,53 +22,46 @@ const PAPER_FIELDS = [
 ].join(',');
 
 function buildHeaders() {
-  return {
-    'User-Agent': 'ResearchAssistant/1.0',
-    ...(process.env.SEMANTIC_SCHOLAR_API_KEY
-      ? { 'x-api-key': process.env.SEMANTIC_SCHOLAR_API_KEY }
-      : {}),
-  };
+  const headers = { 'User-Agent': 'ResearchAssistant/1.0' };
+  // Only add API key if it looks valid (not the placeholder)
+  const key = process.env.SEMANTIC_SCHOLAR_API_KEY;
+  if (key && key.length > 20 && !key.startsWith('your-')) {
+    headers['x-api-key'] = key;
+  }
+  return headers;
 }
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function withRetry(fn, maxRetries = 3) {
-  let lastErr;
+async function withRetry(fn, maxRetries = 4) {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
     } catch (err) {
       const status = err.response?.status;
-      if (status === 429 && attempt < maxRetries) {
-        const delay = Math.pow(2, attempt + 1) * 1000;
-        console.warn(`[SemanticScholar] 429 rate limited — retrying in ${delay / 1000}s (attempt ${attempt + 1}/${maxRetries})`);
+
+      if ((status === 429 || status === 500 || status === 503) && attempt < maxRetries) {
+        const delay = (attempt + 1) * 3000; // 3s, 6s, 9s, 12s
+        console.warn(`[SemanticScholar] ${status} — retrying in ${delay / 1000}s (attempt ${attempt + 1})`);
         await sleep(delay);
-        lastErr = err;
         continue;
       }
-      if (status === 429) {
-        throw new Error('Semantic Scholar rate limit reached. Please wait a few seconds and try again.');
-      }
+
+      if (status === 429) throw new Error('Rate limit reached. Please wait a few seconds and search again.');
+      if (status === 404) throw new Error('Not found.');
       throw err;
     }
   }
-  throw lastErr;
 }
 
 export async function searchPapers({ query, limit = 10, offset = 0, yearFrom, yearTo, fieldsOfStudy }) {
-  const params = {
-    query,
-    limit,
-    offset,
-    fields: PAPER_FIELDS,
-  };
+  const params = { query, limit, offset, fields: PAPER_FIELDS };
 
   if (yearFrom || yearTo) {
     params.year = `${yearFrom || ''}-${yearTo || ''}`;
   }
-
   if (fieldsOfStudy && fieldsOfStudy.length > 0) {
     params.fieldsOfStudy = fieldsOfStudy.join(',');
   }
@@ -77,7 +70,7 @@ export async function searchPapers({ query, limit = 10, offset = 0, yearFrom, ye
     axios.get(`${BASE_URL}/paper/search`, {
       params,
       headers: buildHeaders(),
-      timeout: 20000,
+      timeout: 30000,
     })
   );
 
@@ -92,10 +85,9 @@ export async function getPaperById(paperId) {
     axios.get(`${BASE_URL}/paper/${paperId}`, {
       params: { fields: PAPER_FIELDS },
       headers: buildHeaders(),
-      timeout: 20000,
+      timeout: 30000,
     })
   );
-
   return normalizePaper(response.data);
 }
 
@@ -107,11 +99,10 @@ export async function getPapersByIds(paperIds) {
       {
         params: { fields: PAPER_FIELDS },
         headers: { 'Content-Type': 'application/json', ...buildHeaders() },
-        timeout: 20000,
+        timeout: 30000,
       }
     )
   );
-
   return (response.data || []).map(normalizePaper);
 }
 
@@ -122,15 +113,11 @@ function normalizePaper(paper) {
     title: paper.title || 'Untitled',
     abstract: paper.abstract || '',
     year: paper.year || null,
-    authors: (paper.authors || []).map((a) => ({
-      id: a.authorId,
-      name: a.name,
-    })),
+    authors: (paper.authors || []).map((a) => ({ id: a.authorId, name: a.name })),
     citationCount: paper.citationCount || 0,
     referenceCount: paper.referenceCount || 0,
     influentialCitationCount: paper.influentialCitationCount || 0,
     fieldsOfStudy: paper.fieldsOfStudy || [],
-    publicationTypes: paper.publicationTypes || [],
     publicationDate: paper.publicationDate || null,
     journal: paper.journal
       ? { name: paper.journal.name, volume: paper.journal.volume, pages: paper.journal.pages }

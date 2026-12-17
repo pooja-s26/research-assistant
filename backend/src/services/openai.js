@@ -1,47 +1,39 @@
-
-import { GoogleGenAI } from '@google/genai';
+import Groq from 'groq-sdk';
 
 let client = null;
 
 function getClient() {
   if (!client) {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error('GEMINI_API_KEY is not set in environment variables.');
+    if (!process.env.GROQ_API_KEY) {
+      throw new Error('GROQ_API_KEY is not set in environment variables. Get a free key at https://console.groq.com');
     }
-
-    client = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-    });
+    client = new Groq({ apiKey: process.env.GROQ_API_KEY });
   }
-
   return client;
 }
 
-const DEFAULT_MODEL = 'gemini-3.8-flash';
+// Free, fast, stable model on Groq
+const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
 
 /**
- * Core Gemini content generation helper
+ * Core chat helper using Groq SDK
  */
 async function chat(systemPrompt, userContent, options = {}) {
-  const gemini = getClient();
+  const groq = getClient();
 
-  const response = await gemini.models.generateContent({
+  const response = await groq.chat.completions.create({
     model: options.model || DEFAULT_MODEL,
-    contents: userContent,
-    config: {
-      systemInstruction: systemPrompt,
-      temperature: options.temperature ?? 0.4,
-      maxOutputTokens: options.maxTokens || 1500,
-    },
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user',   content: userContent  },
+    ],
+    temperature:      options.temperature ?? 0.4,
+    max_tokens:       options.maxTokens    || 1500,
   });
 
-  const result = response.text;
-
-  if (!result) {
-    throw new Error('Gemini returned an empty response.');
-  }
-
-  return result.trim();
+  const text = response.choices?.[0]?.message?.content;
+  if (!text) throw new Error('Groq returned an empty response.');
+  return text.trim();
 }
 
 /**
@@ -105,10 +97,7 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
   return chat(
     system,
     `Compare these ${papers.length} research papers:\n\n${paperSummaries}`,
-    {
-      maxTokens: 2000,
-      temperature: 0.3,
-    }
+    { maxTokens: 2000, temperature: 0.3 }
   );
 }
 
@@ -116,17 +105,13 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
  * Generate a full research report
  */
 export async function generateReport(papers, options = {}) {
-  const {
-    reportType = 'literature-review',
-    topic = '',
-    audience = 'researchers',
-  } = options;
+  const { reportType = 'literature-review', topic = '', audience = 'researchers' } = options;
 
   const reportStyles = {
     'literature-review': 'a comprehensive literature review',
-    'state-of-the-art': 'a state-of-the-art analysis report',
-    'research-gap': 'a research gap analysis report',
-    executive: 'an executive summary for non-technical stakeholders',
+    'state-of-the-art':  'a state-of-the-art analysis report',
+    'research-gap':      'a research gap analysis report',
+    executive:           'an executive summary for non-technical stakeholders',
   };
 
   const style = reportStyles[reportType] || reportStyles['literature-review'];
@@ -161,30 +146,26 @@ ${p.tldr ? `TL;DR: ${p.tldr}` : ''}`
 
   const userContent = `${topic ? `Research Topic: ${topic}\n\n` : ''}Generate ${style} based on these ${papers.length} papers:\n\n${paperData}`;
 
-  return chat(system, userContent, {
-    maxTokens: 3000,
-    temperature: 0.35,
-  });
+  return chat(system, userContent, { maxTokens: 3000, temperature: 0.35 });
 }
 
 /**
  * Extract key topics/keywords from a paper
  */
 export async function extractKeywords(paper) {
-  const system = `Extract 5–10 key research topics, methods, and concepts from this paper as a JSON array of strings. Only return valid JSON, nothing else.`;
+  const system = `Extract 5–10 key research topics, methods, and concepts from this paper as a JSON array of strings. Only return valid JSON array, nothing else. Example: ["deep learning", "transformers", "NLP"]`;
 
   const content = `Title: ${paper.title}\nAbstract: ${paper.abstract || 'N/A'}`;
 
-  const result = await chat(system, content, {
-    maxTokens: 200,
-    temperature: 0.2,
-  });
+  const result = await chat(system, content, { maxTokens: 200, temperature: 0.2 });
 
   try {
-    return JSON.parse(result);
+    const cleaned = result.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    return JSON.parse(cleaned);
   } catch {
     return result
       .split(',')
-      .map((k) => k.trim().replace(/^["'\[]+|["'\]]+$/g, ''));
+      .map((k) => k.trim().replace(/^["'\[]+|["'\]]+$/g, ''))
+      .filter(Boolean);
   }
 }
